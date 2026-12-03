@@ -1,0 +1,17 @@
+{
+  "name": "my-web-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "sass": "^1.102.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  }
+}

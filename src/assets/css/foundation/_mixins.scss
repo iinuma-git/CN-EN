@@ -1,0 +1,12 @@
+@use "variables" as *;
+
+// レスポンシブ用Mixin
+@mixin mq($bp: 'sp') {
+  @media #{map-get($breakpoints, $bp)} {
+    @content;
+  }
+}
+
+@function get_vw($px, $base: 767) {
+  @return calc(($px / $base) * 100vw);
+}

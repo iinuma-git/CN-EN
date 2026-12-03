@@ -1,0 +1,13 @@
+@use "variables" as *;
+
+html {
+  font-size: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  color: $color-text;
+  font-family: $font-base;
+  font-size: 16px;
+  line-height: 1.6;
+}

@@ -1,0 +1,87 @@
+@use "../foundation" as *;
+
+.header{
+  &-area{
+    position: fixed;
+    top: 34px;
+    left: 0;
+    width: 100%;
+    height: 70px;
+    z-index: 5;
+  }
+  &-wrap{
+    padding-inline: 50px 43px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  &-btn{
+    background-color: #525252;
+    border-radius: 50%;
+    height: 70px;
+    width: 70px;
+    cursor: pointer;
+  }
+  &-nav{
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, height 0.3s ease, visibility 0.3s ease;
+    background-color: rgba(0, 0, 0, 0.5);
+    height: 0;
+    &.is-open{
+      opacity: 1;
+      visibility: visible;
+      height: calc(100vh - 104px);
+      padding: 50px;
+    }
+
+    &-list{
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      li{
+        a{
+          display: block;
+          padding: 18px 20px;
+          color: #fff;
+          font-weight: 600;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.50);
+        }
+      }
+    }
+  }
+
+  &-recruit{
+    display: grid;
+    justify-items: center;
+    margin-top: 50px;
+    gap: 40px;
+    &-link{
+      border: 1px solid #fff;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1;
+      color: #fff;
+      padding-inline: 20px 18px;
+      width: 100%;
+      display: block;
+      max-width: 200px;
+      span{
+        height: 42px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        &::after{
+          content: "";
+          height: 22px;
+          width: 22px;
+          background-color: #ccc;
+          margin-left: 10px;
+          display: inline-block;
+          vertical-align: baseline;
+        }
+      }
+    }
+  }
+}

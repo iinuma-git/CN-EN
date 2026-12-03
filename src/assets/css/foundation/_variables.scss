@@ -1,0 +1,23 @@
+// カラー定義
+$color-primary: #0F1A43;
+$color-text: #1A2B47;
+$color-categoly-bg: #E7EFF4;
+$color-white: #fff;
+$color-black: #0C101A;
+$color-required-bg: #EDEBDC;
+
+// ブレイクポイント
+$breakpoints: (
+  'sp': 'screen and (max-width: 767px)',
+  'tab': 'screen and (max-width: 1024px)',
+  'pc': 'screen and (min-width: 1024.1px)',
+) !default;
+
+
+// noto sans
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap');
+
+// フォント
+$font-base: "Noto Sans JP", sans-serif;
+
+$path: "../img/";
