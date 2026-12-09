@@ -11,6 +11,9 @@ let lastSourceSignature = '';
 // 公開対訳を使わない箇所で優先する、主要都市の慣用表記。
 const cityDictionary = {
   '北京市': 'Beijing',
+  '天津市': 'Tianjin',
+  '重庆市': 'Chongqing',
+  '重慶市': 'Chongqing',
   '上海市': 'Shanghai',
   '广州市': 'Guangzhou',
   '廣州市': 'Guangzhou',
@@ -119,7 +122,7 @@ function formatTaiwanStreet(text, city) {
     .replace(/[,、]/g, ' ')
     .replace(/(?<=[\p{Script=Han}\d])\s+(?=[\p{Script=Han}\d])/gu, '');
   const match = normalized.match(taiwanStreetPattern);
-  if (!match) return convertChineseToEnglishDraft(normalized);
+  if (!match) return { street: convertChineseToEnglishDraft(normalized), building: '', district: '' };
 
   const { district, districtType, roadType, section, lane, namedLane, alley,
     locality, number, subNumberBefore, subNumberAfter, details } = match.groups;
@@ -133,19 +136,6 @@ function formatTaiwanStreet(text, city) {
     }
   }
   const subNumber = subNumberBefore || subNumberAfter;
-  let floor = '';
-  let room = '';
-  const building = details
-    .replace(/(地下|[Bb])?(\d+)[樓楼](?:之(\d+))?/, (_, basement, level, unit) => {
-      floor = basement ? 'B' + level : level + 'F';
-      if (unit) floor += '-' + unit;
-      return ' ';
-    })
-    .replace(/([A-Za-z]?\d+[A-Za-z]?(?:-\d+)?)室/, (_, unit) => {
-      room = 'Room ' + unit;
-      return ' ';
-    })
-    .trim();
   let roadName = '';
   if (road) {
     const direction = road.length > 2 && taiwanDirections[road.slice(-1)];
@@ -154,11 +144,7 @@ function formatTaiwanStreet(text, city) {
         + (direction ? ' ' + direction : '') + ' ' + taiwanRoadTypes[roadType]);
   }
 
-  // 郵送用の英語表記に合わせ、部屋番号から行政区へ、小さい単位順に並べる。
-  return [
-    room,
-    floor,
-    romanizeTaiwanName(building),
+  const street = [
     'No. ' + number + (subNumber ? '-' + subNumber : ''),
     alley && 'Aly. ' + alley,
     lane && 'Ln. ' + formatSectionNumber(lane),
@@ -168,10 +154,31 @@ function formatTaiwanStreet(text, city) {
     roadName,
     locality && (lookupTaiwan(offlineAddressData.tw.roads, locality) || romanizeTaiwanName(locality)),
     village && (lookupTaiwan(offlineAddressData.tw.roads, village + villageType)
-      || romanizeTaiwanName(village) + ' Vil.'),
-    district && (formatTaiwanDistrict(city, district + districtType)
-      || romanizeTaiwanName(district) + ' ' + taiwanDistrictTypes[districtType])
+      || romanizeTaiwanName(village) + ' Vil.')
   ].filter(Boolean).join(', ');
+  return {
+    street,
+    building: details.trim(),
+    district: district ? (formatTaiwanDistrict(city, district + districtType)
+      || romanizeTaiwanName(district) + ' ' + taiwanDistrictTypes[districtType]) : ''
+  };
+}
+
+function formatTaiwanBuilding(text) {
+  let floor = '';
+  let room = '';
+  const building = normalizeAddressInput(text)
+    .replace(/(地下|[Bb])?(\d+)[樓楼](?:之(\d+))?/, (_, basement, level, unit) => {
+      floor = basement ? 'B' + level : level + 'F';
+      if (unit) floor += '-' + unit;
+      return ' ';
+    })
+    .replace(/([A-Za-z]?\d+[A-Za-z]?(?:-\d+)?|[A-Za-z])室/, (_, unit) => {
+      room = 'Room ' + unit;
+      return ' ';
+    })
+    .trim();
+  return [room, floor, romanizeTaiwanName(building)].filter(Boolean).join(', ');
 }
 
 function formatTaiwanCity(city) {
@@ -270,7 +277,6 @@ const hongKongVariants = Object.fromEntries(
     [char, '島龍門灣環橫楊貿號樓區邨廈觀橋涌'[index]])
 );
 let hongKongData;
-let hongKongAmbiguous;
 let hongKongMaxNameLength;
 const hongKongRegions = {
   '香港島': 'Hong Kong Island',
@@ -279,13 +285,10 @@ const hongKongRegions = {
   '新界': 'New Territories'
 };
 const hongKongPlaceKinds = ['roads', 'villages', 'buildings', 'estates'];
-// 香港の対訳を準備し、英語名が複数ある語を判定するための一覧を作る。
+// 香港の対訳と、建物名の前方一致で使う最大文字数を準備する。
 function initializeHongKongLookup(data) {
   hongKongData = data;
   const kinds = ['areas', ...hongKongPlaceKinds];
-  hongKongAmbiguous = Object.fromEntries(
-    kinds.map(kind => [kind, new Set(data[kind + 'Ambiguous'])])
-  );
   hongKongMaxNameLength = Math.max(
     ...kinds.map(kind =>
       Object.keys(data[kind]).reduce((max, key) => Math.max(max, key.length), 3)
@@ -312,29 +315,6 @@ function findHongKongPrefix(text, find) {
   return null;
 }
 
-// 住所の先頭にある登録済みの地区名を切り出す。道路・建物名が優先される場合は先頭を残す。
-function splitHongKongAreas(text) {
-  const areas = [];
-  let rest = normalizeAddressInput(text);
-
-  while (rest) {
-    const area = findHongKongPrefix(rest, key =>
-      Object.hasOwn(hongKongRegions, key) ? hongKongRegions[key] : lookupHongKong('areas', key)
-    );
-    if (!area) break;
-    const place = findHongKongPrefix(rest, key => hongKongPlaceKinds.some(kind =>
-      Object.hasOwn(hongKongData[kind], key) || hongKongAmbiguous[kind].has(key)
-    ));
-    const remaining = rest.slice(area.length);
-    if ((place && place.length >= area.length)
-      || /^(?:大道|公路|大街|[道街路巷])/.test(remaining)) break;
-    areas.unshift(area.translation);
-    rest = remaining.replace(/^[\s,、]+/, '');
-  }
-
-  return { areas, rest };
-}
-
 // 香港の建物・団地名は対訳を優先し、必要に応じて棟名や「第2期」などを分ける。
 function formatHongKongBuilding(text) {
   if (!text) return [];
@@ -354,38 +334,6 @@ function formatHongKongBuilding(text) {
   return [...formatHongKongBuilding(building), 'Phase ' + number];
 }
 
-// 香港の道路・村名は全体で照合し、続いて既知の地区名を除いて再照合する。
-function formatHongKongRoad(text) {
-  const direct = lookupHongKong('roads', text) || lookupHongKong('villages', text);
-  if (direct) return direct;
-  const { areas, rest } = splitHongKongAreas(text);
-  const remainder = lookupHongKong('roads', rest) || lookupHongKong('villages', rest);
-  return remainder ? [remainder, ...areas].join(', ') : text;
-}
-
-function formatHongKongAddress(city, street) {
-  const cityArea = splitHongKongAreas(city);
-  const streetArea = splitHongKongAreas(street);
-  const normalized = streetArea.rest.replace(/地下(?=(?:[A-Za-z]?\d+[A-Za-z]?室)?$)/, '0樓');
-  const match = normalized.match(/^(.+?)(\d+[A-Z]?(?:-\d+[A-Z]?)?)[號号](?![樓楼])(.*)$/i);
-  const { parts, building } = splitBuildingDetails(match ? match[3] : normalized, true);
-  const road = match && match[2] + ' ' + formatHongKongRoad(match[1].trim());
-  // この団地と番地の組み合わせは、公開データにある「第二座」の表記を使う。
-  const tower = /^51 Kwai Cheong Road(?:,|$)/i.test(road)
-    && /^九龍貿易中心第?[二2]期$/u.test(hongKongLookupKey(building))
-    && lookupHongKong('buildings', '九龍貿易中心第二座');
-  const address = [
-    ...parts.map(part => part === '0/F' ? 'G/F' : part),
-    ...(tower ? [tower] : formatHongKongBuilding(building)),
-    road,
-    ...streetArea.areas,
-    cityArea.rest,
-    ...cityArea.areas
-  ].filter(part => part && !/^Hong Kong$/i.test(part));
-
-  return [...new Set(address), 'Hong Kong'].join(', ');
-}
-
 // すでに英語の住所は、空白や区切り記号と、確認済みの香港の表記ゆれを整える。
 function normalizeEnglishAddress(country, address) {
   let result = address.replace(/\bNo\.(?=\d)/gi, 'No. ').replace(/[\s,;]+$/, '');
@@ -402,176 +350,225 @@ function normalizeEnglishAddress(country, address) {
   return result;
 }
 
-// 入力を、確認画面の国・地域、省・都市、区、番地、郵便番号の5欄に対応させる。
-function formatEnglishAddressFields(country, city, district, street, zip) {
-  const hasHan = /\p{Script=Han}/u;
-  const countryName = country === 'China' ? 'China'
-    : country === 'Hong Kong' ? 'Hong Kong'
-    : 'Taiwan';
+// 北角など、地区欄の地名は文字列全体で照合する。
+function formatHongKongLocality(text) {
+  const key = hongKongLookupKey(text);
+  if (key === '北角') return 'North Point';
+  if (key === '荃灣') return 'Tsuen Wan';
+  return Object.hasOwn(hongKongRegions, key) ? hongKongRegions[key]
+    : lookupHongKong('areas', text) || text;
+}
 
-  if (/[a-z]{2}/i.test(street) && !hasHan.test(street + city)) {
-    return {
-      country: countryName,
-      city,
-      district,
-      street: normalizeEnglishAddress(country, street),
-      zip
-    };
-  }
-
-  // 中国本土は公開対訳ファイルを読み込まず、辞書とピンインで住所を組み立てる。
-  if (country === 'China') {
-    const locality = splitMainlandAreas(normalizeAddressInput(city));
-    const districtArea = splitMainlandAreas(normalizeAddressInput(district));
-    const streetInput = normalizeAddressInput(street);
-    const roadTypes = {
-      '大道': 'Avenue', '大街': 'Street', '公路': 'Highway',
-      '路': 'Road', '街': 'Street', '巷': 'Lane'
-    };
-    const match = streetInput.match(/^(.+?)(大道|大街|公路|路|街|巷)(\d+[A-Z]?(?:-\d+[A-Z]?)?)[號号](.*)$/i);
-    let streetDraft;
-
-    if (match) {
-      const [, head, type, number, details] = match;
-      const area = splitMainlandAreas(head);
-      const { parts: units, building } = splitBuildingDetails(details, false);
-      const roadName = romanizeTaiwanName(area.rest || head) + ' ' + roadTypes[type];
-      streetDraft = [
-        ...units,
-        romanizeTaiwanName(building),
-        'No. ' + number + ' ' + roadName
-      ].filter(Boolean).join(', ');
-    } else {
-      streetDraft = convertChineseToEnglishDraft(streetInput);
-    }
-
-    return {
-      country: countryName,
-      city: [...new Set([
-        romanizeTaiwanName(locality.rest),
-        ...locality.areas
-      ].filter(Boolean))].join(', '),
-      district: [...new Set([
-        romanizeTaiwanName(districtArea.rest),
-        ...districtArea.areas
-      ].filter(Boolean))].join(', '),
-      street: streetDraft,
-      zip
-    };
-  }
-
-  // 香港は省・都市欄、区欄、番地欄を別々に照合し、未登録の地名は元の表記で残す。
-  if (country === 'Hong Kong') {
-    const cityArea = splitHongKongAreas(city);
-    const districtArea = splitHongKongAreas(district);
-    const cityDraft = [...cityArea.areas];
-    if (cityArea.rest) cityDraft.unshift(cityArea.rest);
-    const districtDraft = [...districtArea.areas];
-    if (districtArea.rest) districtDraft.unshift(districtArea.rest);
-    let streetDraft = formatHongKongAddress('', street);
-    if (streetDraft.endsWith(', Hong Kong')) {
-      streetDraft = streetDraft.slice(0, -', Hong Kong'.length);
-    }
-    return {
-      country: countryName,
-      city: [...new Set(cityDraft)].join(', '),
-      district: [...new Set(districtDraft)].join(', '),
-      street: streetDraft,
-      zip
-    };
-  }
-
-  // 台湾は番地欄の先頭に市・県があれば切り出し、行政区と道路を中華郵政の対訳で照合する。
-  let taiwanStreet = street.normalize('NFKC');
-  const prefix = findTaiwanCityPrefix(taiwanStreet);
-  if (prefix) {
-    city = prefix[1];
-    taiwanStreet = taiwanStreet.slice(prefix[0].length).replace(/^[\s,、]+/u, '');
-  }
+function formatHongKongStreet(text) {
+  const normalized = normalizeAddressInput(text).replace(/[–—−]/g, '-');
+  const match = normalized.match(/^(.+?)(\d+[A-Z]?(?:-\d+[A-Z]?)?)[號号](?![樓楼])(.*)$/i);
+  const name = match ? match[1].trim() : normalized;
+  const translated = lookupHongKong('roads', name) || lookupHongKong('villages', name) || name;
   return {
-    country: countryName,
-    city: formatTaiwanCity(city),
-    district: formatTaiwanDistrict(city, district)
-      || (
-        romanizeTaiwanName(district.replace(/[區区鄉乡鎮镇市县縣]/gu, ''))
-        + (taiwanDistrictTypes[district.slice(-1)]
-          ? ' ' + taiwanDistrictTypes[district.slice(-1)]
-          : '')
-      ).trim(),
-    street: formatTaiwanStreet(taiwanStreet, city),
-    zip
+    street: match ? match[2] + ' ' + translated : normalizeEnglishAddress('Hong Kong', translated),
+    building: match ? match[3] : ''
   };
 }
 
-// 入力を検証し、住所が変わったときだけ英語の下書きを更新して確認画面を表示する。
+function formatHongKongBuildingField(text, street) {
+  const normalized = normalizeAddressInput(text).replace(/地下(?=(?:[A-Za-z]?\d*[A-Za-z]?室)?$)/u, '0樓');
+  const { parts, building } = splitBuildingDetails(normalized, true);
+  const buildingKey = hongKongLookupKey(building).replace(/[园枫阁]/g,
+    character => ({ '园': '園', '枫': '楓', '阁': '閣' })[character]);
+  const goldenMapleCourt = /^富雅花園(?:第?[三3]座)?(?:金楓閣|\(金楓閣\))$/u.test(buildingKey)
+    ? 'Golden Maple Court (Block 3), Full Wealth Gardens' : '';
+  const tower = /^51 Kwai Cheong Road(?:,|$)/i.test(street)
+    && /^九龍貿易中心第?[二2]期$/u.test(hongKongLookupKey(building))
+    && lookupHongKong('buildings', '九龍貿易中心第二座');
+  return [...parts.map(part => part === '0/F' ? 'G/F' : part),
+    ...(tower || goldenMapleCourt ? [tower || goldenMapleCourt] : formatHongKongBuilding(building))].join(', ');
+}
+
+function formatMainlandLocality(text) {
+  const normalized = normalizeAddressInput(text);
+  if (!/\p{Script=Han}/u.test(normalized)) return normalized;
+  if (Object.hasOwn(cityDictionary, normalized + '市')) return cityDictionary[normalized + '市'];
+  const autonomousRegion = normalized.match(/^(.+?)(?:[壯壮]族|回族|[維维]吾[爾尔])?自治[區区]$/u);
+  if (autonomousRegion) return romanizeTaiwanName(autonomousRegion[1]) + ' Autonomous Region';
+  const { areas, rest } = splitMainlandAreas(normalized);
+  return [romanizeTaiwanName(rest), ...areas].filter(Boolean).join(', ');
+}
+
+function formatMainlandStreet(text) {
+  const normalized = normalizeAddressInput(text);
+  const roadTypes = {
+    '大道': 'Avenue', '大街': 'Street', '公路': 'Highway', '路': 'Road', '街': 'Street', '巷': 'Lane'
+  };
+  const match = normalized.match(/^(.+?)(大道|大街|公路|路|街|巷)(\d+[A-Z]?(?:-\d+[A-Z]?)?)[號号](.*)$/i);
+  if (!match) return { street: convertChineseToEnglishDraft(normalized), building: '' };
+  const [, head, type, number, building] = match;
+  return { street: 'No. ' + number + ' ' + romanizeTaiwanName(head) + ' ' + roadTypes[type], building };
+}
+
+function formatMainlandBuilding(text) {
+  const { parts, building } = splitBuildingDetails(normalizeAddressInput(text), false);
+  return [...parts, romanizeTaiwanName(building)].filter(Boolean).join(', ');
+}
+
+function formatAddressFields(entry) {
+  const { country, province, city, district, street, building, zip } = entry;
+  const postcode = zip.normalize('NFKC');
+  if (country === 'China') {
+    const road = formatMainlandStreet(street);
+    return {
+      country, province: formatMainlandLocality(province), city: formatMainlandLocality(city),
+      district: formatMainlandLocality(district), street: road.street,
+      building: [...new Set([road.building, building].filter(Boolean))].map(formatMainlandBuilding).join(', '),
+      zip: postcode
+    };
+  }
+
+  if (country === 'Hong Kong') {
+    const road = formatHongKongStreet(street);
+    return {
+      country, province: '', city: formatHongKongLocality(city),
+      district: formatHongKongLocality(district), street: road.street,
+      building: [...new Set([road.building, building].filter(Boolean))]
+        .map(value => formatHongKongBuildingField(value, road.street)).join(', '),
+      zip: ''
+    };
+  }
+
+  const normalized = street.normalize('NFKC');
+  const prefix = findTaiwanCityPrefix(normalized);
+  const taiwanCity = city || (prefix ? prefix[1] : '');
+  const roadText = prefix ? normalized.slice(prefix[0].length).replace(/^[\s,、]+/u, '') : normalized;
+  const road = formatTaiwanStreet(roadText, taiwanCity);
+  return {
+    country, province: '', city: formatTaiwanCity(taiwanCity),
+    district: formatTaiwanDistrict(taiwanCity, district) || (district
+      ? romanizeTaiwanName(district.replace(/[區区鄉乡鎮镇市]$/u, ''))
+        + (taiwanDistrictTypes[district.slice(-1)] ? ' ' + taiwanDistrictTypes[district.slice(-1)] : '')
+      : road.district),
+    street: road.street,
+    building: [...new Set([road.building, building].filter(Boolean))].map(formatTaiwanBuilding).join(', '),
+    zip: postcode
+  };
+}
+
+const confirmFieldKeys = ['country', 'province', 'city', 'district', 'street', 'building', 'zip'];
+const entryFieldKeys = ['province', 'city', 'hk-region', 'district', 'street', 'building', 'zip'];
+const entryDrafts = new Map();
+let displayedRegion;
+
+function addressElement(id) {
+  return document.getElementById(id);
+}
+
+function refreshAddressFields() {
+  const country = countryInput.value;
+  if (displayedRegion && displayedRegion !== country) {
+    entryDrafts.set(displayedRegion, Object.fromEntries(entryFieldKeys.map(key =>
+      [key, addressElement(key).value]
+    )));
+    const draft = entryDrafts.get(country) || {};
+    for (const key of entryFieldKeys) addressElement(key).value = draft[key] || '';
+  }
+  displayedRegion = country;
+
+  const isChina = country === 'China';
+  const isHongKong = country === 'Hong Kong';
+  const isTaiwan = country === 'Taiwan';
+  const municipality = /^(北京|上海|天津|重[慶庆])(?:市)?$/u.test(addressElement('province').value.trim());
+  const showCity = isTaiwan || (isChina && !municipality);
+
+  addressElement('province-row').hidden = !isChina;
+  addressElement('city-row').hidden = !showCity;
+  addressElement('hk-region-row').hidden = !isHongKong;
+  addressElement('zip-row').hidden = isHongKong;
+  addressElement('en-province-row').hidden = !isChina;
+  addressElement('en-city-row').hidden = !showCity && !isHongKong;
+  addressElement('en-zip-row').hidden = isHongKong;
+
+  const cityLabel = isTaiwan ? '縣・市 (County / City)' : '市 (City)';
+  const districtLabel = isChina ? '区・県・県級市 (District / County)'
+    : isTaiwan ? '區・鄉・鎮・縣轄市 (District / Township)'
+      : '地区・地名 (District / Locality)';
+  addressElement('city-label').textContent = cityLabel;
+  addressElement('en-city-label').textContent = isHongKong ? '地域 (Region)' : cityLabel;
+  addressElement('district-label').textContent = districtLabel;
+  addressElement('en-district-label').textContent = districtLabel;
+}
+
 function goToConfirm() {
-  const country = document.getElementById('country').value;
-  const city = document.getElementById('city').value.trim();
-  const district = document.getElementById('district').value.trim();
-  const street = document.getElementById('street').value.trim();
-  const zip = document.getElementById('zip').value.trim();
+  const read = id => addressElement(id).value.trim();
+  const country = countryInput.value;
+  const entry = {
+    country,
+    province: country === 'China' ? read('province') : '',
+    city: country === 'Hong Kong' ? read('hk-region') : addressElement('city-row').hidden ? '' : read('city'),
+    district: read('district'),
+    street: read('street'),
+    building: read('building'),
+    zip: country === 'Hong Kong' ? '' : read('zip')
+  };
 
-  const containsFullTaiwanAddress = country === 'Taiwan' && findTaiwanCityPrefix(street);
-  const alreadyEnglish = /[a-z]{2}/i.test(street + district)
-    && !/\p{Script=Han}/u.test(street + district);
-  if (!street || (!city && !containsFullTaiwanAddress && !alreadyEnglish)) {
-    alert('「省・都市」「区」と「番地・建物名・部屋番号」を入力してください。');
+  const pastedTaiwanCity = country === 'Taiwan' && findTaiwanCityPrefix(entry.street);
+  if ((country === 'China' && !entry.province)
+    || (country !== 'China' && !entry.city && !pastedTaiwanCity)
+    || (country === 'China' && !addressElement('city-row').hidden && !entry.city)) {
+    alert('省・市、または地域を入力してください。');
+    return;
+  }
+  if (!entry.street && !entry.building) {
+    alert('道路名・番地、または建物情報を入力してください。');
+    return;
+  }
+  if (entry.zip && !/^\d{6}$/.test(entry.zip.normalize('NFKC'))) {
+    alert('郵便番号は6桁で入力してください。');
     return;
   }
 
-  originalAddressText = `${country} ${zip} ${city} ${district} ${street}`.trim();
-  document.getElementById('orig-address-display').innerText = originalAddressText;
-
-  const currentSignature = `${country}|${zip}|${city}|${district}|${street}`;
-  if (currentSignature !== lastSourceSignature) {
-    const fields = formatEnglishAddressFields(country, city, district, street, zip);
-    document.getElementById('en-country-input').value = fields.country;
-    document.getElementById('en-city-input').value = fields.city;
-    document.getElementById('en-district-input').value = fields.district;
-    document.getElementById('en-street-input').value = fields.street;
-    document.getElementById('en-zip-input').value = fields.zip;
-    lastSourceSignature = currentSignature;
+  originalAddressText = [entry.country, entry.zip, entry.province, entry.city,
+    entry.district, entry.street, entry.building].filter(Boolean).join(' ');
+  addressElement('orig-address-display').innerText = originalAddressText;
+  const signature = JSON.stringify(entry);
+  if (signature !== lastSourceSignature) {
+    const fields = formatAddressFields(entry);
+    for (const key of confirmFieldKeys) addressElement('en-' + key + '-input').value = fields[key];
+    lastSourceSignature = signature;
   }
 
-  // 香港の英語欄に漢字が残った場合は、公開対訳で特定できなかったことを案内する。
-  document.getElementById('lookup-status').hidden = country !== 'Hong Kong'
-    || !/\p{Script=Han}/u.test(
-      document.getElementById('en-city-input').value
-      + document.getElementById('en-district-input').value
-      + document.getElementById('en-street-input').value
-    );
+  addressElement('lookup-status').hidden = country !== 'Hong Kong'
+    || !['city', 'district', 'street', 'building'].some(key =>
+      /\p{Script=Han}/u.test(addressElement('en-' + key + '-input').value));
 
-  document.getElementById('input-screen').classList.add('hidden');
-  document.getElementById('confirm-screen').classList.remove('hidden');
+  addressElement('input-screen').classList.add('hidden');
+  addressElement('confirm-screen').classList.remove('hidden');
 }
 
-// 確認画面での修正を保持したまま入力画面へ戻る。
 function backToInput() {
-  document.getElementById('confirm-screen').classList.add('hidden');
-  document.getElementById('input-screen').classList.remove('hidden');
+  addressElement('confirm-screen').classList.add('hidden');
+  addressElement('input-screen').classList.remove('hidden');
 }
 
-// 確定時は編集後の欄を番地から国・地域の順につなぎ、元の住所と一緒に画面に表示する。
 function submitAddress() {
-  const finalEnglishAddress = [
-    document.getElementById('en-street-input').value.trim(),
-    document.getElementById('en-district-input').value.trim(),
-    document.getElementById('en-city-input').value.trim(),
-    document.getElementById('en-zip-input').value.trim(),
-    document.getElementById('en-country-input').value.trim()
-  ].filter(Boolean).join(', ');
-
-  if (!finalEnglishAddress) {
-    alert('英語住所が空になっています。');
+  const read = key => addressElement('en-' + key + '-input').value.trim();
+  const country = read('country');
+  const street = read('street');
+  const building = read('building');
+  if (!street && !building) {
+    alert('道路名・番地、または建物情報を入力してください。');
     return;
   }
 
-  alert(
-    '確定しました！\n\n' +
-    '【英語住所】\n' + finalEnglishAddress + '\n\n' +
-    '【元の中国語住所】\n' + originalAddressText
-  );
+  const city = read('city');
+  const province = read('province');
+  const zip = read('zip');
+  const areas = country === 'China' ? [city, [zip, province].filter(Boolean).join(' ')]
+    : country === 'Taiwan' ? [[city, zip].filter(Boolean).join(' ')]
+      : [/^(Hong Kong|Hong Kong Island)$/i.test(city) ? '' : city];
+  const finalEnglishAddress = [building, street, read('district'), ...areas, country]
+    .filter(Boolean).join(', ');
+  alert('確定しました！\n\n【英語住所】\n' + finalEnglishAddress
+    + '\n\n【元の中国語住所】\n' + originalAddressText);
 }
+
 
 // JSファイルの位置を基準に、同梱の住所データへの相対パスを決める。
 const addressDataDirectory = new URL('../date/', document.currentScript.src);
@@ -610,7 +607,10 @@ function loadAddressLookup(dataset) {
 
 countryInput.addEventListener('change', () => {
   publicDataMessage.textContent = '';
+  refreshAddressFields();
 });
+addressElement('province').addEventListener('input', refreshAddressFields);
+refreshAddressFields();
 
 // 選んだ地域の対訳を初回だけ読み込み、準備ができてから確認画面へ進む。
 nextButton.addEventListener('click', async () => {

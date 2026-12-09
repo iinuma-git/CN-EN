@@ -17,7 +17,7 @@
   <div id="input-screen" class="card">
     <h2>配送先住所の入力 (Shipping Address)</h2>
     <p class="note">
-      簡体字・繁体字で入力してください。英語への変換は「確認画面へ進む」を押したときに1回だけ行われます。
+      国・地域を選び、該当する住所欄に簡体字または繁体字で入力してください。
     </p>
 
     <label for="country">国 / 地域 (Country / Region)</label>
@@ -27,17 +27,39 @@
       <option value="Hong Kong">香港 (Hong Kong)</option>
     </select>
 
-    <label for="city">省・都市 (Province / City)</label>
-    <input type="text" id="city" placeholder="例: 上海市 / 臺北市" value="臺北市">
+    <div id="province-row">
+      <label for="province">省・自治区・直轄市 (Province / Region / Municipality)</label>
+      <input type="text" id="province">
+    </div>
 
-    <label for="district">区 (District)</label>
-    <input type="text" id="district" placeholder="例: 信義區" value="信義區">
+    <div id="city-row">
+      <label for="city" id="city-label">市 (City)</label>
+      <input type="text" id="city">
+    </div>
 
-    <label for="street">番地・建物名・部屋番号 (Street / Building / Room)</label>
-    <input type="text" id="street" placeholder="例: 市府路1號5樓501室" value="市府路1號5樓501室">
+    <div id="hk-region-row" hidden>
+      <label for="hk-region">地域 (Region)</label>
+      <select id="hk-region">
+        <option value="">選択してください</option>
+        <option value="香港島">香港島</option>
+        <option value="九龍">九龍</option>
+        <option value="新界">新界</option>
+      </select>
+    </div>
 
-    <label for="zip">郵便番号 (Postal Code)</label>
-    <input type="text" id="zip" placeholder="例: 110" value="110">
+    <label for="district" id="district-label">地区 (District)</label>
+    <input type="text" id="district">
+
+    <label for="street">道路名・番地・村名など (Street / Number / Village)</label>
+    <input type="text" id="street">
+
+    <label for="building">建物名・棟・階・部屋番号 (Building / Block / Floor / Room)</label>
+    <input type="text" id="building">
+
+    <div id="zip-row">
+      <label for="zip">郵便番号 (Postal Code)</label>
+      <input type="text" id="zip" inputmode="numeric" autocomplete="postal-code">
+    </div>
 
     <p id="lookup-load-message" class="note" role="status"></p>
 
@@ -52,23 +74,35 @@
   <div id="confirm-screen" class="card hidden">
     <h2>入力内容の確認 (Confirm Address)</h2>
     <p class="note">
-      自動変換された英語住所です。部屋番号や建物名などの抜け・表記崩れがあれば、下の入力欄から直接修正できます。
+      自動変換した住所です。国・地域と郵便番号を変更する場合は入力画面に戻ってください。
     </p>
 
     <label for="en-country-input">国 / 地域 (Country / Region)</label>
     <input type="text" id="en-country-input" class="readonly-en" readonly>
 
-    <label for="en-city-input">省・都市 (Province / City)</label>
-    <input type="text" id="en-city-input" class="editable-en">
+    <div id="en-province-row">
+      <label for="en-province-input">省・自治区・直轄市 (Province / Region / Municipality)</label>
+      <input type="text" id="en-province-input" class="editable-en">
+    </div>
 
-    <label for="en-district-input">区 (District)</label>
+    <div id="en-city-row">
+      <label for="en-city-input" id="en-city-label">市 (City)</label>
+      <input type="text" id="en-city-input" class="editable-en">
+    </div>
+
+    <label for="en-district-input" id="en-district-label">地区 (District)</label>
     <input type="text" id="en-district-input" class="editable-en">
 
-    <label for="en-street-input">番地・建物名・部屋番号 (Street / Building / Room)</label>
+    <label for="en-street-input">道路名・番地・村名など (Street / Number / Village)</label>
     <input type="text" id="en-street-input" class="editable-en">
 
-    <label for="en-zip-input">郵便番号 (Postal Code)</label>
-    <input type="text" id="en-zip-input" class="readonly-en" readonly>
+    <label for="en-building-input">建物名・棟・階・部屋番号 (Building / Block / Floor / Room)</label>
+    <input type="text" id="en-building-input" class="editable-en">
+
+    <div id="en-zip-row">
+      <label for="en-zip-input">郵便番号 (Postal Code)</label>
+      <input type="text" id="en-zip-input" class="readonly-en" readonly>
+    </div>
     <p id="lookup-status" class="note" hidden>公開データで英語名を特定できない箇所は、元の表記を残しています。</p>
 
     <div class="box">
