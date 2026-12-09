@@ -8,31 +8,8 @@ let originalAddressText = '';
 // 入力が同じなら、確認画面で手直しした英語住所を上書きしない。
 let lastSourceSignature = '';
 
-// address.js：let lastSourceSignature = ''; の直後に追加
-let lastSourceName = '';
 
-function formatNameDraft(name) {
-  let firstHanRun = true;
-
-  // 漢字の部分だけをローマ字にし、英字や記号はそのまま残す。
-  return name.replace(/\p{Script=Han}+/gu, (characters, offset) => {
-    const syllables = pinyin(characters, {
-      toneType: 'none',
-      type: 'array',
-      mode: firstHanRun ? 'surname' : undefined,
-      surname: 'head'
-    });
-    firstHanRun = false;
-
-    const prefix = /\p{Script=Latin}$/u.test(name.slice(0, offset)) ? ' ' : '';
-    const suffix = /^\p{Script=Latin}/u.test(name.slice(offset + characters.length)) ? ' ' : '';
-    const romanized = syllables
-      .map(syllable => syllable.charAt(0).toUpperCase() + syllable.slice(1))
-      .join(' ');
-
-    return prefix + romanized + suffix;
-  });
-}
+let lastNameSignature = '';
 
 // 公開対訳を使わない箇所で優先する、主要都市の慣用表記。
 const cityDictionary = {
@@ -560,16 +537,22 @@ function goToConfirm() {
     lastSourceSignature = signature;
   }
 
-  // address.js：goToConfirm() 内の addressElement('lookup-status').hidden の直前に追加
-const name = addressElement('recipient-name').value;
+  const name = addressElement('recipient-name').value;
+  const hasHan = /\p{Script=Han}/u.test(name);
+  // 氏名か、漢字氏名に適用する地域が変わったときだけ候補を作り直す。
+  const nameSignature = JSON.stringify([name, hasHan ? country : '']);
+  if (nameSignature !== lastNameSignature) {
+    addressElement('en-name-input').value = formatRegionalNameDraft(name, country);
+    lastNameSignature = nameSignature;
+  }
 
-// 元の氏名が同じなら、確認画面で手修正した英字氏名を保持する。
-if (name !== lastSourceName) {
-  addressElement('en-name-input').value = formatNameDraft(name);
-  lastSourceName = name;
-}
-
-addressElement('name-candidate-note').hidden = !/\p{Script=Han}/u.test(name);
+  const nameNote = addressElement('name-candidate-note');
+  nameNote.hidden = !hasHan;
+  if (hasHan) {
+    const scheme = country === 'Hong Kong' ? '香港の広東語系表記'
+      : country === 'Taiwan' ? '台湾で用いられる英字表記' : '漢語ピンイン';
+    nameNote.textContent = scheme + 'の候補です。ご本人が使う英字表記に合わせて修正してください。';
+  }
 
   addressElement('lookup-status').hidden = country !== 'Hong Kong'
     || !['city', 'district', 'street', 'building'].some(key =>
@@ -589,11 +572,8 @@ function submitAddress() {
   const country = read('country');
   const street = read('street');
   const building = read('building');
-  const confirmedName = addressElement('en-name-input').value;
-  const nameSummary = confirmedName.trim() ? '\n\n【英字氏名】\n' + confirmedName : '';
   if (!street && !building) {
-    alert('確定しました！' + nameSummary + '\n\n【英語住所】\n' + finalEnglishAddress
-  + '\n\n【元の中国語住所】\n' + originalAddressText);
+    alert('道路名・番地、または建物情報を入力してください。');
     return;
   }
 
@@ -605,7 +585,9 @@ function submitAddress() {
       : [/^(Hong Kong|Hong Kong Island)$/i.test(city) ? '' : city];
   const finalEnglishAddress = [building, street, read('district'), ...areas, country]
     .filter(Boolean).join(', ');
-  alert('確定しました！\n\n【英語住所】\n' + finalEnglishAddress
+  const confirmedName = addressElement('en-name-input').value;
+  const nameSummary = confirmedName.trim() ? '\n\n【英字氏名】\n' + confirmedName : '';
+  alert('確定しました！' + nameSummary + '\n\n【英語住所】\n' + finalEnglishAddress
     + '\n\n【元の中国語住所】\n' + originalAddressText);
 }
 
