@@ -8,6 +8,32 @@ let originalAddressText = '';
 // 入力が同じなら、確認画面で手直しした英語住所を上書きしない。
 let lastSourceSignature = '';
 
+// address.js：let lastSourceSignature = ''; の直後に追加
+let lastSourceName = '';
+
+function formatNameDraft(name) {
+  let firstHanRun = true;
+
+  // 漢字の部分だけをローマ字にし、英字や記号はそのまま残す。
+  return name.replace(/\p{Script=Han}+/gu, (characters, offset) => {
+    const syllables = pinyin(characters, {
+      toneType: 'none',
+      type: 'array',
+      mode: firstHanRun ? 'surname' : undefined,
+      surname: 'head'
+    });
+    firstHanRun = false;
+
+    const prefix = /\p{Script=Latin}$/u.test(name.slice(0, offset)) ? ' ' : '';
+    const suffix = /^\p{Script=Latin}/u.test(name.slice(offset + characters.length)) ? ' ' : '';
+    const romanized = syllables
+      .map(syllable => syllable.charAt(0).toUpperCase() + syllable.slice(1))
+      .join(' ');
+
+    return prefix + romanized + suffix;
+  });
+}
+
 // 公開対訳を使わない箇所で優先する、主要都市の慣用表記。
 const cityDictionary = {
   '北京市': 'Beijing',
@@ -534,6 +560,17 @@ function goToConfirm() {
     lastSourceSignature = signature;
   }
 
+  // address.js：goToConfirm() 内の addressElement('lookup-status').hidden の直前に追加
+const name = addressElement('recipient-name').value;
+
+// 元の氏名が同じなら、確認画面で手修正した英字氏名を保持する。
+if (name !== lastSourceName) {
+  addressElement('en-name-input').value = formatNameDraft(name);
+  lastSourceName = name;
+}
+
+addressElement('name-candidate-note').hidden = !/\p{Script=Han}/u.test(name);
+
   addressElement('lookup-status').hidden = country !== 'Hong Kong'
     || !['city', 'district', 'street', 'building'].some(key =>
       /\p{Script=Han}/u.test(addressElement('en-' + key + '-input').value));
@@ -552,8 +589,11 @@ function submitAddress() {
   const country = read('country');
   const street = read('street');
   const building = read('building');
+  const confirmedName = addressElement('en-name-input').value;
+  const nameSummary = confirmedName.trim() ? '\n\n【英字氏名】\n' + confirmedName : '';
   if (!street && !building) {
-    alert('道路名・番地、または建物情報を入力してください。');
+    alert('確定しました！' + nameSummary + '\n\n【英語住所】\n' + finalEnglishAddress
+  + '\n\n【元の中国語住所】\n' + originalAddressText);
     return;
   }
 

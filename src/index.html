@@ -20,6 +20,10 @@
       国・地域を選び、該当する住所欄に簡体字または繁体字で入力してください。
     </p>
 
+    <!-- index.html：入力画面の「国 / 地域」の直前に追加 -->
+<label for="recipient-name">氏名（任意 / Full Name）</label>
+<input type="text" id="recipient-name" spellcheck="false" autocapitalize="off">
+
     <label for="country">国 / 地域 (Country / Region)</label>
     <select id="country">
       <option value="China">中国 (China)</option>
@@ -76,6 +80,14 @@
     <p class="note">
       自動変換した住所です。国・地域と郵便番号を変更する場合は入力画面に戻ってください。
     </p>
+
+    <!-- index.html：確認画面の「国 / 地域」の直前に追加 -->
+<label for="en-name-input">英字氏名 (Name in Latin Letters)</label>
+<input type="text" id="en-name-input" class="editable-en"
+  aria-describedby="name-candidate-note" spellcheck="false" autocapitalize="off">
+<p id="name-candidate-note" class="note" hidden>
+  漢字の氏名には普通話のピンイン候補を表示しています。ご本人が使う英字表記に修正できます。
+</p>
 
     <label for="en-country-input">国 / 地域 (Country / Region)</label>
     <input type="text" id="en-country-input" class="readonly-en" readonly>
