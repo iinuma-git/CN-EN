@@ -6,6 +6,7 @@ let preservedOriginalAddress = {
   country: '',
   zip: '',
   city: '',
+  district: '',
   street: '',
   fullText: ''
 };
@@ -443,18 +444,25 @@ function formatAddressDraft(country, city, street, zip) {
   return [formatTaiwanStreet(street, city), locality, 'Taiwan'].filter(Boolean).join(', ');
 }
 
-function formatEnglishAddressFields(country, city, street, zip) {
+function formatEnglishAddressFields(country, city, district, street, zip) {
   const hasHan = /\p{Script=Han}/u;
   const countryName = country === 'China' ? 'China'
     : country === 'Hong Kong' ? 'Hong Kong'
     : 'Taiwan';
 
   if (/[a-z]{2}/i.test(street) && !hasHan.test(street + city)) {
-    return { country: countryName, city, street: normalizeEnglishAddress(country, street), zip };
+    return {
+      country: countryName,
+      city,
+      district,
+      street: normalizeEnglishAddress(country, street),
+      zip
+    };
   }
 
   if (country === 'China') {
     const locality = splitMainlandAreas(normalizeAddressInput(city));
+    const districtArea = splitMainlandAreas(normalizeAddressInput(district));
     const streetInput = normalizeAddressInput(street);
     const roadTypes = {
       '大道': 'Avenue', '大街': 'Street', '公路': 'Highway',
@@ -483,6 +491,10 @@ function formatEnglishAddressFields(country, city, street, zip) {
         romanizeTaiwanName(locality.rest),
         ...locality.areas
       ].filter(Boolean))].join(', '),
+      district: [...new Set([
+        romanizeTaiwanName(districtArea.rest),
+        ...districtArea.areas
+      ].filter(Boolean))].join(', '),
       street: streetDraft,
       zip
     };
@@ -490,8 +502,11 @@ function formatEnglishAddressFields(country, city, street, zip) {
 
   if (country === 'Hong Kong') {
     const cityArea = splitHongKongAreas(city);
+    const districtArea = splitHongKongAreas(district);
     const cityDraft = [...cityArea.areas];
     if (cityArea.rest) cityDraft.unshift(cityArea.rest);
+    const districtDraft = [...districtArea.areas];
+    if (districtArea.rest) districtDraft.unshift(districtArea.rest);
     let streetDraft = formatHongKongAddress('', street);
     if (streetDraft.endsWith(', Hong Kong')) {
       streetDraft = streetDraft.slice(0, -', Hong Kong'.length);
@@ -499,6 +514,7 @@ function formatEnglishAddressFields(country, city, street, zip) {
     return {
       country: countryName,
       city: [...new Set(cityDraft)].join(', '),
+      district: [...new Set(districtDraft)].join(', '),
       street: streetDraft,
       zip
     };
@@ -513,6 +529,13 @@ function formatEnglishAddressFields(country, city, street, zip) {
   return {
     country: countryName,
     city: formatTaiwanCity(city),
+    district: formatTaiwanDistrict(city, district)
+      || (
+        romanizeTaiwanName(district.replace(/[區区鄉乡鎮镇市县縣]/gu, ''))
+        + (taiwanDistrictTypes[district.slice(-1)]
+          ? ' ' + taiwanDistrictTypes[district.slice(-1)]
+          : '')
+      ).trim(),
     street: formatTaiwanStreet(taiwanStreet, city),
     zip
   };
@@ -522,13 +545,15 @@ function formatEnglishAddressFields(country, city, street, zip) {
 function goToConfirm() {
   const country = document.getElementById('country').value;
   const city = document.getElementById('city').value.trim();
+  const district = document.getElementById('district').value.trim();
   const street = document.getElementById('street').value.trim();
   const zip = document.getElementById('zip').value.trim();
 
   const containsFullTaiwanAddress = country === 'Taiwan' && findTaiwanCityPrefix(street);
-  const alreadyEnglish = /[a-z]{2}/i.test(street) && !/\p{Script=Han}/u.test(street);
+  const alreadyEnglish = /[a-z]{2}/i.test(street + district)
+    && !/\p{Script=Han}/u.test(street + district);
   if (!street || (!city && !containsFullTaiwanAddress && !alreadyEnglish)) {
-    alert('「省・都市」と「区・番地・建物名・部屋番号」を入力してください。');
+    alert('「省・都市」「区」と「番地・建物名・部屋番号」を入力してください。');
     return;
   }
 
@@ -537,17 +562,19 @@ function goToConfirm() {
     country,
     zip,
     city,
+    district,
     street,
-    fullText: `${country} ${zip} ${city} ${street}`.trim()
+    fullText: `${country} ${zip} ${city} ${district} ${street}`.trim()
   };
   document.getElementById('orig-address-display').innerText = preservedOriginalAddress.fullText;
 
   // 入力内容が変わったときだけ変換を実行（同じ内容で戻って再表示したときは手動修正を上書きしない）
-  const currentSignature = `${country}|${zip}|${city}|${street}`;
+  const currentSignature = `${country}|${zip}|${city}|${district}|${street}`;
   if (currentSignature !== lastSourceSignature) {
-    const fields = formatEnglishAddressFields(country, city, street, zip);
+    const fields = formatEnglishAddressFields(country, city, district, street, zip);
     document.getElementById('en-country-input').value = fields.country;
     document.getElementById('en-city-input').value = fields.city;
+    document.getElementById('en-district-input').value = fields.district;
     document.getElementById('en-street-input').value = fields.street;
     document.getElementById('en-zip-input').value = fields.zip;
     lastSourceSignature = currentSignature;
@@ -556,6 +583,7 @@ function goToConfirm() {
   document.getElementById('lookup-status').hidden = country !== 'Hong Kong'
     || !/\p{Script=Han}/u.test(
       document.getElementById('en-city-input').value
+      + document.getElementById('en-district-input').value
       + document.getElementById('en-street-input').value
     );
 
@@ -574,6 +602,7 @@ function backToInput() {
 function submitAddress() {
   const finalEnglishAddress = [
     document.getElementById('en-street-input').value.trim(),
+    document.getElementById('en-district-input').value.trim(),
     document.getElementById('en-city-input').value.trim(),
     document.getElementById('en-zip-input').value.trim(),
     document.getElementById('en-country-input').value.trim()
