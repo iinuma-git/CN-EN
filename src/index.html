@@ -52,8 +52,17 @@
       自動変換された英語住所です。部屋番号や建物名などの抜け・表記崩れがあれば、下の入力欄から直接修正できます。
     </p>
 
-    <label for="en-address-input">英語住所（修正可能 / Editable English Address）</label>
-    <input type="text" id="en-address-input" class="editable-en">
+    <label for="en-country-input">国 / 地域 (Country / Region)</label>
+    <input type="text" id="en-country-input" class="readonly-en" readonly>
+
+    <label for="en-city-input">省・都市 (Province / City)</label>
+    <input type="text" id="en-city-input" class="editable-en">
+
+    <label for="en-street-input">区・番地・建物名・部屋番号 (Address / Building / Room)</label>
+    <input type="text" id="en-street-input" class="editable-en">
+
+    <label for="en-zip-input">郵便番号 (Postal Code)</label>
+    <input type="text" id="en-zip-input" class="readonly-en" readonly>
     <p id="lookup-status" class="note" hidden>公開データで英語名を特定できない箇所は、元の表記を残しています。</p>
 
     <div class="box">

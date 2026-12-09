@@ -46,6 +46,12 @@ input.editable-en {
   font-weight: bold;
 }
 
+input.readonly-en {
+  border-color: #ddd;
+  background-color: #f2f2f2;
+  color: #555;
+}
+
 button {
   margin-top: 24px;
   width: 100%;

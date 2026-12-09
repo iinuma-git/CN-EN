@@ -443,6 +443,81 @@ function formatAddressDraft(country, city, street, zip) {
   return [formatTaiwanStreet(street, city), locality, 'Taiwan'].filter(Boolean).join(', ');
 }
 
+function formatEnglishAddressFields(country, city, street, zip) {
+  const hasHan = /\p{Script=Han}/u;
+  const countryName = country === 'China' ? 'China'
+    : country === 'Hong Kong' ? 'Hong Kong'
+    : 'Taiwan';
+
+  if (/[a-z]{2}/i.test(street) && !hasHan.test(street + city)) {
+    return { country: countryName, city, street: normalizeEnglishAddress(country, street), zip };
+  }
+
+  if (country === 'China') {
+    const locality = splitMainlandAreas(normalizeAddressInput(city));
+    const streetInput = normalizeAddressInput(street);
+    const roadTypes = {
+      '大道': 'Avenue', '大街': 'Street', '公路': 'Highway',
+      '路': 'Road', '街': 'Street', '巷': 'Lane'
+    };
+    const match = streetInput.match(/^(.+?)(大道|大街|公路|路|街|巷)(\d+[A-Z]?(?:-\d+[A-Z]?)?)[號号](.*)$/i);
+    let streetDraft;
+
+    if (match) {
+      const [, head, type, number, details] = match;
+      const area = splitMainlandAreas(head);
+      const { parts: units, building } = splitBuildingDetails(details, false);
+      const roadName = romanizeTaiwanName(area.rest || head) + ' ' + roadTypes[type];
+      streetDraft = [
+        ...units,
+        romanizeTaiwanName(building),
+        'No. ' + number + ' ' + roadName
+      ].filter(Boolean).join(', ');
+    } else {
+      streetDraft = convertChineseToEnglishDraft(streetInput);
+    }
+
+    return {
+      country: countryName,
+      city: [...new Set([
+        romanizeTaiwanName(locality.rest),
+        ...locality.areas
+      ].filter(Boolean))].join(', '),
+      street: streetDraft,
+      zip
+    };
+  }
+
+  if (country === 'Hong Kong') {
+    const cityArea = splitHongKongAreas(city);
+    const cityDraft = [...cityArea.areas];
+    if (cityArea.rest) cityDraft.unshift(cityArea.rest);
+    let streetDraft = formatHongKongAddress('', street);
+    if (streetDraft.endsWith(', Hong Kong')) {
+      streetDraft = streetDraft.slice(0, -', Hong Kong'.length);
+    }
+    return {
+      country: countryName,
+      city: [...new Set(cityDraft)].join(', '),
+      street: streetDraft,
+      zip
+    };
+  }
+
+  let taiwanStreet = street.normalize('NFKC');
+  const prefix = findTaiwanCityPrefix(taiwanStreet);
+  if (prefix) {
+    city = prefix[1];
+    taiwanStreet = taiwanStreet.slice(prefix[0].length).replace(/^[\s,、]+/u, '');
+  }
+  return {
+    country: countryName,
+    city: formatTaiwanCity(city),
+    street: formatTaiwanStreet(taiwanStreet, city),
+    zip
+  };
+}
+
 // 確認画面へ進む（変換はこのタイミングでのみ実行）
 function goToConfirm() {
   const country = document.getElementById('country').value;
@@ -470,14 +545,19 @@ function goToConfirm() {
   // 入力内容が変わったときだけ変換を実行（同じ内容で戻って再表示したときは手動修正を上書きしない）
   const currentSignature = `${country}|${zip}|${city}|${street}`;
   if (currentSignature !== lastSourceSignature) {
-    const enDraft = formatAddressDraft(country, city, street, zip);
-
-    document.getElementById('en-address-input').value = enDraft;
+    const fields = formatEnglishAddressFields(country, city, street, zip);
+    document.getElementById('en-country-input').value = fields.country;
+    document.getElementById('en-city-input').value = fields.city;
+    document.getElementById('en-street-input').value = fields.street;
+    document.getElementById('en-zip-input').value = fields.zip;
     lastSourceSignature = currentSignature;
   }
 
   document.getElementById('lookup-status').hidden = country !== 'Hong Kong'
-    || !/\p{Script=Han}/u.test(document.getElementById('en-address-input').value);
+    || !/\p{Script=Han}/u.test(
+      document.getElementById('en-city-input').value
+      + document.getElementById('en-street-input').value
+    );
 
   // 画面切り替え
   document.getElementById('input-screen').classList.add('hidden');
@@ -492,7 +572,12 @@ function backToInput() {
 
 // 確定処理（英語住所と元の中国語住所の両方を扱う）
 function submitAddress() {
-  const finalEnglishAddress = document.getElementById('en-address-input').value.trim();
+  const finalEnglishAddress = [
+    document.getElementById('en-street-input').value.trim(),
+    document.getElementById('en-city-input').value.trim(),
+    document.getElementById('en-zip-input').value.trim(),
+    document.getElementById('en-country-input').value.trim()
+  ].filter(Boolean).join(', ');
 
   if (!finalEnglishAddress) {
     alert('英語住所が空になっています。');

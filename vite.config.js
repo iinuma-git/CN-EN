@@ -94,6 +94,39 @@ function copyPdfAssets() {
   };
 }
 
+function copyJavascriptAssets() {
+  const jsSrc = path.join(srcDir, 'assets/js');
+  const jsDist = path.join(distDir, 'assets/js');
+
+  const copyFiles = () => {
+    if (!fs.existsSync(jsSrc)) return;
+    fs.mkdirSync(jsDist, { recursive: true });
+    fs.cpSync(jsSrc, jsDist, { recursive: true });
+  };
+
+  return {
+    name: 'copy-javascript-assets',
+    configureServer(server) {
+      copyFiles();
+      let copyTimer;
+      const watcher = fs.watch(jsSrc, { recursive: true }, () => {
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyFiles();
+          server.ws.send({ type: 'full-reload' });
+        }, 100);
+      });
+      server.httpServer?.once('close', () => {
+        clearTimeout(copyTimer);
+        watcher.close();
+      });
+    },
+    writeBundle() {
+      copyFiles();
+    }
+  };
+}
+
 function copyAllImages() {
   const imageExtensions = /\.(jpg|jpeg|png|gif|svg|webp|avif|ico)$/i;
 
@@ -161,10 +194,11 @@ function removeHtmlComments() {
 export default defineConfig({
   root: srcDir,
   base: './',
-  publicDir: false,
+  publicDir: path.resolve(projectRoot, 'static'),
 
   plugins: [
     copyPdfAssets(),
+    copyJavascriptAssets(),
     copyAllImages(),
     removeHtmlComments()
   ],
